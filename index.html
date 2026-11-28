@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="일상 허브">
+<title>일상 허브</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#F4F1E8;color:#1E2A22;font-family:-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;word-break:keep-all}
+button{font-family:inherit;cursor:pointer}
+#app{max-width:480px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 16px 0}
+#main{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-bottom:12px}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:70px}
+.sm{font-size:14px;font-weight:500;color:#5B6558}
+.big{font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
+.row{display:flex;gap:8px}
+.btn{height:48px;padding:0 16px;border:2px solid #DAD5C3;border-radius:14px;background:#fff;color:#1E2A22;font-size:16px;font-weight:700}
+.btn.dark{background:#1E2A22;color:#fff;border-color:#1E2A22}
+.btn.pri{background:#4F5E2E;color:#fff;border-color:#4F5E2E}
+.btn.on{background:#E4E9D3;border-color:#4F5E2E;color:#4F5E2E}
+.btn.tall{height:60px;font-size:20px;font-weight:800;border-radius:16px}
+.cap{font-size:14px;font-weight:700;letter-spacing:.08em;color:#5B6558}
+.card{border-radius:24px;padding:18px;background:#E4E9D3;display:flex;flex-direction:column;gap:12px}
+.card.white{background:#fff;border:1px solid #DAD5C3;border-radius:20px;padding:6px 16px;gap:0}
+.card.red{background:#FBE6E0;border-radius:20px}
+.task{font-size:30px;line-height:1.25;font-weight:800}
+.line{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:64px;border-bottom:1px solid #ECE8DA}
+.line:last-child{border-bottom:0}
+.line b{font-size:18px}
+.zrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-radius:18px;background:#fff;border:1px solid #DAD5C3}
+.zrow b{font-size:17px;display:block}
+.tabs{display:flex;margin:0 -16px;height:calc(68px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid #DAD5C3;background:#fff}
+.tabs button{flex:1;border:0;background:#fff;color:#5B6558;font-size:14px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tabs button.on{background:#E4E9D3;color:#4F5E2E;font-weight:800}
+.chips{display:flex;gap:8px}
+.chip{flex:1;min-height:62px;border:2px solid #DAD5C3;border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;font-weight:700;color:#1E2A22}
+.chip.on{border-color:#4F5E2E;background:#E4E9D3}
+.chip span{font-size:14px;font-weight:600;color:#5B6558}
+.ring{position:relative;width:260px;height:260px;margin:4px auto;border:0;background:transparent;padding:0;color:#1E2A22}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+#ov{position:fixed;inset:0;background:rgba(30,42,34,.78);display:none;align-items:center;justify-content:center;padding:24px;z-index:9}
+#ov .box{background:#F4F1E8;border-radius:28px;padding:24px;width:100%;max-width:400px;display:flex;flex-direction:column;gap:14px}
+.tag{display:inline-block;padding:3px 12px;border-radius:999px;background:#4F5E2E;color:#fff;font-size:14px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="main"></div>
+<div class="tabs" id="tabs"></div>
+</div>
+<div id="ov"><div class="box" id="ovbox"></div></div>
+
+<script>
+var KEY='ilsang-hub-v1';
+var ZONES=[['z1','대기실 + 진료실','약 1시간 이내 · 진료실 같이'],['z2','처치실 + X-ray실','약 1시간 이내 · X-ray실 같이'],['z3','CT실','처치실 끝나면 바로'],['z4','수술방','약 30분'],['z5','고양이실 · 강아지장','마지막에 한꺼번에']];
+var DEF={on:false,brk:false,start:0,tab:'alarm',sel:'d1',
+ order:['z1','z2','z3','z4','z5'],done:{},dirty:{},
+ dish:1,dishDone:false,fluid:false,slack:0,lastSlot:'',
+ timers:{w:{name:'세탁기',def:3600,st:'idle'},d1:{name:'건조기 1',def:10800,st:'idle'},d2:{name:'건조기 2',def:10800,st:'idle'}}};
+var S;
+function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S)S=JSON.parse(JSON.stringify(DEF));for(var k in DEF)if(!(k in S))S[k]=JSON.parse(JSON.stringify(DEF[k]))}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+load();
+
+var AC=null,wl=null;
+function audio(){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
+function beep(n){audio();if(!AC)return;var t=AC.currentTime;for(var i=0;i<(n||3);i++){var o=AC.createOscillator(),g=AC.createGain();o.frequency.value=i%2?880:660;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.0001,t+i*.45);g.gain.exponentialRampToValueAtTime(.5,t+i*.45+.03);g.gain.exponentialRampToValueAtTime(.0001,t+i*.45+.4);o.start(t+i*.45);o.stop(t+i*.45+.42)}}
+function wake(){try{if(navigator.wakeLock&&S.on)navigator.wakeLock.request('screen').then(function(l){wl=l}).catch(function(){})}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(!document.hidden)wake()});
+
+var DAYS=['일요일','월요일','화요일','수요일','목요일','금요일','토요일'];
+function pad(n){return n<10?'0'+n:''+n}
+function fmt(sec){sec=Math.max(0,Math.round(sec));var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+':'+pad(m)+':'+pad(s):m+':'+pad(s)}
+function ago(ts){var m=Math.round((Date.now()-ts)/60000);if(m<1)return '방금 전';if(m<60)return m+'분 전';return Math.floor(m/60)+'시간 '+(m%60)+'분 전'}
+
+function remain(t){if(t.st==='run')return Math.max(0,(t.end-Date.now())/1000);if(t.st==='pause')return t.rem;if(t.st==='done')return 0;return t.def}
+function total(t){return t.total||t.def}
+
+function current(){for(var i=0;i<S.order.length;i++){if(!S.done[S.order[i]])return S.order[i]}return null}
+function zinfo(id){for(var i=0;i<ZONES.length;i++)if(ZONES[i][0]===id)return ZONES[i]}
+
+function vTop(){var d=new Date();return '<div class="top"><div><div class="sm">'+(d.getMonth()+1)+'월 '+d.getDate()+'일</div><div class="big">'+DAYS[d.getDay()]+'</div></div><div class="row">'+(S.on?'<button class="btn '+(S.brk?'on':'')+'" data-a="brk">'+(S.brk?'휴게 끝':'휴게')+'</button><button class="btn dark" data-a="out">퇴근</button>':'<button class="btn pri" data-a="in">출근</button>')+'</div></div>'}
+
+function vAlarm(){
+ if(!S.on)return '<div class="card"><div class="task">출근 버튼을<br>눌러 주세요</div><div class="sm" style="color:#4A5546">누르면 알림과 체크리스트가 시작돼요. 화면은 켜 둬야 알림이 울려요.</div><button class="btn pri tall" data-a="in">출근</button></div>';
+ var c=current(),z=c&&zinfo(c),h='';
+ if(c){var nx=null;for(var i=0;i<S.order.length;i++){if(S.order[i]!==c&&!S.done[S.order[i]]){nx=zinfo(S.order[i]);break}}
+  h+='<div class="card"><div class="cap" style="color:#4F5E2E">지금 할 일</div><div class="task">'+z[1]+'</div><div class="sm" style="color:#4A5546;font-size:16px">'+z[2]+'</div><div class="row"><button class="btn pri tall" style="flex:2" data-a="zdone" data-i="'+c+'">끝냈어요</button><button class="btn tall" style="flex:1;font-size:18px" data-a="zlater" data-i="'+c+'">나중에</button></div>'+(nx?'<div class="sm" style="color:#4A5546">다음 · '+nx[1]+'</div>':'')+'</div>';
+ }else h+='<div class="card"><div class="task">구역 청소 끝!</div><div class="sm" style="color:#4A5546">남은 건 빨래 개기와 마무리예요.</div></div>';
+ h+='<div class="cap">같이 확인</div><div class="card white">';
+ var d=new Date();
+ h+='<div class="line"><div><b>식기 건조기</b><div class="sm">'+(S.dishDone?'3번 다 돌림 · 꺼내기':S.dish+'/3번째 돌리는 중')+'</div></div>'+(S.dishDone?'<span class="sm">완료</span>':'<div class="row"><button class="btn" style="height:44px;padding:0 14px" data-a="dishno">아직</button><button class="btn pri" style="height:44px;padding:0 14px" data-a="dishok">끝남</button></div>')+'</div>';
+ if(d.getHours()===3||(!S.fluid&&d.getHours()>=3&&d.getHours()<5))h+='<div class="line"><div><b>수액줄 확인</b><div class="sm">3시 정각</div></div>'+(S.fluid?'<span class="sm">확인함</span>':'<button class="btn pri" style="height:44px" data-a="fluid">확인함</button>')+'</div>';
+ else h+='<div class="line"><div><b>수액줄 확인</b><div class="sm">'+(S.fluid?'확인함':'3시에 알려 줄게요')+'</div></div></div>';
+ h+='</div>';
+ var n=S.slack,msg=n===0?'오늘은 아직 0번. 이대로 가요.':n===1?'한 번 했어요. 내려놔요.':n===2?'벌써 2번째예요. 이대로면 퇴근 늦어요. 내려놔요.':'벌써 '+n+'번째예요. 퇴근 시간이 줄고 있어요. 지금 내려놔요.';
+ h+='<div class="card red"><div class="row" style="justify-content:space-between;align-items:center"><div style="font-size:20px;font-weight:800;color:#B8381F">딴짓 했어요?</div><span class="tag" style="background:#B8381F">오늘 '+n+'번</span></div><div style="font-size:17px;line-height:1.45;font-weight:700">'+msg+'</div><div class="row"><button class="btn dark" style="flex:1;height:52px;font-size:18px" data-a="noslack">안 했어요</button><button class="btn" style="flex:1;height:52px;font-size:18px;border-color:#B8381F;color:#B8381F" data-a="slack">했어요</button></div></div>';
+ return h}
+
+function vTimer(){
+ var t=S.timers[S.sel],r=remain(t),tot=total(t),C=2*Math.PI*114,off=t.st==='idle'?C:C*(1-(r/tot));
+ var h='<div class="chips">';
+ for(var k in S.timers){var q=S.timers[k];h+='<button class="chip '+(S.sel===k?'on':'')+'" data-a="sel" data-i="'+k+'">'+q.name+'<span id="c_'+k+'">'+chipTxt(q)+'</span></button>'}
+ h+='</div><button class="ring" data-a="ring" aria-label="타이머 시작 또는 멈춤"><svg width="260" height="260" viewBox="0 0 260 260" fill="none"><circle cx="130" cy="130" r="114" stroke="#E4E9D3" stroke-width="20"/><circle id="arc" cx="130" cy="130" r="114" stroke="#4F5E2E" stroke-width="20" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+off+'"/></svg><div class="in"><span class="sm" style="font-weight:700">'+t.name+'</span><span id="rt" style="font-size:54px;font-weight:800;letter-spacing:-.02em">'+fmt(r)+'</span><span id="rs" style="font-size:16px;font-weight:700;color:#4F5E2E">'+ringSub(t)+'</span></div></button>';
+ h+='<div class="sm" style="text-align:center">원을 누르면 시작 / 멈춤 / 다시 시작</div><div class="row"><button class="btn" style="flex:1;height:52px;font-size:18px" data-a="plus">+30분</button><button class="btn" style="flex:1;height:52px;font-size:18px" data-a="reset">처음부터</button></div>';
+ h+='<div class="card white" style="padding:14px 16px"><div class="sm" style="font-weight:700">건조기 끝나면</div><div style="font-size:17px;font-weight:700;line-height:1.4">꺼내서 개기 (약 10분)</div></div>';
+ return h}
+function chipTxt(q){return q.st==='run'?fmt(remain(q)):q.st==='pause'?'멈춤':q.st==='done'?'끝남':fmt(q.def)+' 대기'}
+function ringSub(t){return t.st==='idle'?'눌러서 시작':t.st==='done'?'끝났어요':t.st==='pause'?'멈춤':'남음 · 총 '+(total(t)>=3600?(total(t)/3600).toFixed(total(t)%3600?1:0)+'시간':Math.round(total(t)/60)+'분')}
+
+function vZones(){
+ var done=0;S.order.forEach(function(i){if(S.done[i])done++});
+ var c=current(),h='<div class="row" style="justify-content:space-between"><div class="cap">구역 청소 순서</div><div class="sm" style="color:#4F5E2E;font-weight:700">'+done+' / '+S.order.length+' 완료</div></div>';
+ S.order.forEach(function(id){var z=zinfo(id),d=S.done[id];
+  if(d)h+='<div class="zrow"><div><b>✓ '+z[1]+'</b><span class="sm">'+ago(d)+' 청소함</span></div><button class="btn" style="height:44px;padding:0 12px;font-size:15px" data-a="dirty" data-i="'+id+'">또 더러워짐</button></div>';
+  else if(id===c)h+='<div class="card" style="border:2px solid #4F5E2E"><div class="row" style="justify-content:space-between;align-items:center"><span class="tag">지금</span><span class="sm">'+z[2]+'</span></div><div class="task" style="font-size:26px">'+z[1]+'</div><div class="row"><button class="btn pri tall" style="flex:2;height:56px;font-size:19px" data-a="zdone" data-i="'+id+'">끝냈어요</button><button class="btn tall" style="flex:1;height:56px;font-size:17px" data-a="zlater" data-i="'+id+'">나중에</button></div></div>';
+  else h+='<div class="zrow"><div><b>'+z[1]+'</b><span class="sm">'+z[2]+'</span></div><span class="sm" style="font-weight:700">대기</span></div>'});
+ return h}
+
+function render(){
+ var m=document.getElementById('main'),sc=m.scrollTop;
+ m.innerHTML=vTop()+(S.tab==='alarm'?vAlarm():S.tab==='timer'?vTimer():vZones());
+ m.scrollTop=sc;
+ var tb=[['alarm','알림','<path d="M6 17h12l-1.5-2v-4.5a4.5 4.5 0 0 0-9 0V15L6 17z"/><path d="M10 20a2 2 0 0 0 4 0"/>'],['timer','타이머','<circle cx="12" cy="13" r="7"/><path d="M12 13V9.5"/><path d="M10 3h4"/>'],['zones','구역 청소','<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>']];
+ document.getElementById('tabs').innerHTML=tb.map(function(t){return '<button class="'+(S.tab===t[0]?'on':'')+'" data-a="tab" data-i="'+t[0]+'"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+t[2]+'</svg>'+t[1]+'</button>'}).join('')}
+
+function overlay(html){var o=document.getElementById('ov');document.getElementById('ovbox').innerHTML=html;o.style.display='flex'}
+function closeOv(){document.getElementById('ov').style.display='none'}
+
+function alarmNow(label){
+ var c=current(),z=c&&zinfo(c);
+ beep(4);
+ overlay('<span class="tag" style="align-self:flex-start">'+label+'</span><div class="task" style="font-size:28px">'+(z?z[1]:'구역 청소 끝!')+'</div><div class="sm" style="font-size:16px">'+(z?z[2]:'남은 일 확인하고 마무리해요')+'</div><div class="sm" style="font-size:16px;color:#B8381F;font-weight:700">딴짓 오늘 '+S.slack+'번</div><button class="btn pri tall" data-a="ovok">확인, 폰 넣기</button>')}
+
+document.addEventListener('click',function(e){
+ var b=e.target.closest('[data-a]');if(!b)return;audio();
+ var a=b.dataset.a,i=b.dataset.i,t=S.timers[S.sel];
+ if(a==='in'){S.on=true;S.brk=false;S.start=Date.now();S.order=['z1','z2','z3','z4','z5'];S.done={};S.dish=1;S.dishDone=false;S.fluid=false;S.slack=0;S.lastSlot='';wake();beep(1)}
+ else if(a==='out'){if(!confirm('퇴근할까요? 오늘 체크한 기록이 초기화돼요.'))return;S.on=false;S.brk=false;S.order=['z1','z2','z3','z4','z5'];S.done={};S.dish=1;S.dishDone=false;S.fluid=false;S.slack=0;S.lastSlot='';try{if(wl)wl.release()}catch(x){}}
+ else if(a==='brk'){S.brk=!S.brk}
+ else if(a==='tab'){S.tab=i}
+ else if(a==='zdone'){S.done[i]=Date.now()}
+ else if(a==='zlater'){S.order=S.order.filter(function(x){return x!==i});S.order.push(i)}
+ else if(a==='dirty'){delete S.done[i]}
+ else if(a==='dishok'){if(S.dish>=3)S.dishDone=true;else S.dish++}
+ else if(a==='fluid'){S.fluid=true}
+ else if(a==='slack'){S.slack++}
+ else if(a==='sel'){S.sel=i}
+ else if(a==='ring'){
+  if(t.st==='idle'||t.st==='done'){t.total=t.def;t.end=Date.now()+t.def*1000;t.st='run'}
+  else if(t.st==='run'){t.rem=remain(t);t.st='pause'}
+  else if(t.st==='pause'){t.end=Date.now()+t.rem*1000;t.st='run'}}
+ else if(a==='plus'){if(t.st==='run'){t.end+=1800000;t.total+=1800}else if(t.st==='pause'){t.rem+=1800;t.total+=1800}else{t.def+=1800}}
+ else if(a==='reset'){t.st='idle';delete t.total;delete t.end;delete t.rem;t.def=(S.sel==='w'?3600:10800)}
+ else if(a==='ovok'){closeOv();return}
+ save();render()});
+
+var tickN=0;
+setInterval(function(){
+ var now=new Date(),ch=false;
+ for(var k in S.timers){var q=S.timers[k];if(q.st==='run'&&q.end<=Date.now()){q.st='done';ch=true;beep(6);overlay('<span class="tag" style="align-self:flex-start">타이머</span><div class="task">'+q.name+' 끝났어요</div>'+(k==='w'?'<div class="sm" style="font-size:16px">건조기에 넣어요</div>':'<div class="sm" style="font-size:16px">꺼내서 개기 (약 10분)</div>')+'<button class="btn pri tall" data-a="ovok">확인</button>')}}
+ if(ch){save();render()}
+ var m=now.getMinutes(),slot=now.getHours()+':'+(m>=30?'30':'00');
+ if(S.on&&!S.brk&&(m===0||m===30)&&S.lastSlot!==slot){S.lastSlot=slot;save();alarmNow(pad(now.getHours())+':'+pad(m)+' 알림');render()}
+ if(!S.on&&now.getHours()===22&&m===30&&S.lastSlot!=='fb'+now.getDate()){S.lastSlot='fb'+now.getDate();save();beep(3);overlay('<span class="tag" style="align-self:flex-start">22:30</span><div class="task">출근 버튼 눌렀어요?</div><button class="btn pri tall" data-a="ovok">알았어요</button>')}
+ if(S.tab==='timer'&&!ch){var t=S.timers[S.sel],e;
+  if(e=document.getElementById('rt'))e.textContent=fmt(remain(t));
+  var arc=document.getElementById('arc');if(arc){var C=2*Math.PI*114;arc.setAttribute('stroke-dashoffset',t.st==='idle'?C:C*(1-remain(t)/total(t)))}
+  for(var k2 in S.timers){var c=document.getElementById('c_'+k2);if(c)c.textContent=chipTxt(S.timers[k2])}}
+ if(++tickN%30===0&&S.tab!=='timer')render()},1000);
+render();
+</script>
+</body>
+</html>
